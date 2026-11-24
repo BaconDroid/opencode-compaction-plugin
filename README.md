@@ -272,7 +272,9 @@ Precedence, low to high: **defaults → global file → plugin options → proje
     // Enable/disable the entire plugin
     "enabled": true,
 
-    // Debug logging: gates info logs; warn logs are always emitted (OpenCode's app log)
+    // Debug logging: gates info logs; warn logs are always emitted (written to
+    // stderr - OpenCode 2 gives plugins no app-log handle, so a server that does
+    // not persist stderr will not keep these lines)
     "debug": false,
 
     // Deduplication: remove duplicate tool calls (same tool + same args)
