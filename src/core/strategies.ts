@@ -8,7 +8,7 @@
  */
 
 import type { CompactionConfig } from "../config/config.js";
-import { DEDUPED_PREFIX } from "./markers.js";
+import { DEDUPED_PREFIX, isMarkerOutput } from "./markers.js";
 import { partInput, setPartInput } from "./messages.js";
 import type { Message, MessagePart } from "../types.js";
 
@@ -75,7 +75,8 @@ export function applyDedup(
 			if (typeof part.state?.output !== "string") continue;
 			// Already deduped in a previous pass: leave it so the removed-char
 			// count is not recomputed from the marker itself.
-			if (part.state.output.startsWith(DEDUPED_PREFIX)) continue;
+			// Never rewrite a call whose output a plugin already replaced: the reason (this plugin's [deduped:] or another plugin's [unloop]/[evicted] marker) lives in that text and the original result is gone.
+			if (isMarkerOutput(part.state.output)) continue;
 
 			const key = toolCallKey(part.tool, partInput(part));
 

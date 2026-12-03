@@ -108,6 +108,23 @@ describe("applyDedup()", () => {
 		expect(applyDedup(msgs as never, cfg)).toBe(0);
 		expect(msgs[0].parts[0].state.output).toBe(marker);
 	});
+	it("does not rewrite an output another plugin already replaced", () => {
+		const cfg = mergeConfig({ dedup: { enabled: true, protectedTools: [] } } as never);
+		const ours = "\n[unloop] the repeated output above was cut to break the loop.\n";
+		const msgs = [msg("read", { path: "/a" }, ours), msg("read", { path: "/a" }, "x".repeat(77))];
+
+		expect(applyDedup(msgs as never, cfg)).toBe(0);
+		expect(msgs[0].parts[0].state.output).toBe(ours);
+		expect(msgs[1].parts[0].state.output).toBe("x".repeat(77));
+	});
+
+	it("still dedups a plain repeated output", () => {
+		const cfg = mergeConfig({ dedup: { enabled: true, protectedTools: [] } } as never);
+		const msgs = [msg("read", { path: "/a" }, "same"), msg("read", { path: "/a" }, "same")];
+
+		expect(applyDedup(msgs as never, cfg)).toBe(1);
+		expect(msgs[0].parts[0].state.output).toContain("[deduped: ");
+	});
 });
 
 describe("findErroredParts()", () => {

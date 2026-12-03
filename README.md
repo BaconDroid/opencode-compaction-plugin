@@ -181,9 +181,13 @@ Each feature below lists **what** it does, its **config** keys and how it
   through a shell are not listed (the extraction heuristics were fragile).
 
 ### Deduplication
-- **What** — keeps only the latest of repeated `(tool + args)` calls.
-- **Config** — `dedup.{enabled,protectedTools}`.
-- **Interactions** — runs before error purge; runs before eviction.
+- **What** - keeps only the latest of repeated `(tool + args)` calls.
+- **Config** - `dedup.{enabled,protectedTools}`.
+- **Interactions** - runs before error purge; runs before eviction. An output that
+  another plugin already replaced with its own marker is left alone: the original
+  result is gone from that text, so rewriting it would drop the only explanation of
+  why the call looks short. That covers this plugin's own `[deduped: ...]` and the
+  markers other plugins write (`[unloop] ...`, `[evicted ...]`).
 
 ### Error purge
 - **What** — purges the whole failed attempt after N turns (`wholeAttempt`: input

@@ -18,3 +18,9 @@ export const INTERMEDIATE_MARKER = "[evicted intermediate]";
 
 /** Text a whole evicted episode collapses to (`eviction.evictEpisode`). */
 export const EPISODE_MARKER = "[evicted episode]";
+
+
+/** Whether this plugin cut the call's output with one of its own markers. */
+export function isMarkerOutput(output: string): boolean {
+	return output.startsWith("[") || output.includes("\n[evicted ") || output.includes("\n[unloop] ")
+}
