@@ -4,6 +4,7 @@
  */
 
 import type { EvictionLevel } from "../core/eviction.js";
+import { DEFAULT_EVICTION_TOKENS, parseShare } from "../core/window.js";
 
 // Types
 
@@ -38,8 +39,11 @@ export interface CompressConfig {
 export interface EvictionSettings {
 	/** Enable graduated LLM-free eviction (default: true) */
 	enabled?: boolean;
-	/** Token budget; eviction runs only above it (default: 200000) */
-	thresholdTokens?: number;
+	/**
+	 * Token budget, or a share of the model's context window as `"20%"`; eviction
+	 * runs only above it (default: 200000, or the count fallback for a share)
+	 */
+	thresholdTokens?: number | string;
 	/** Levels to apply, in order (default: reasoning, bulk_output, intermediate, episode) */
 	levels?: EvictionLevel[];
 	/** Protect the prologue from eviction (default: true) */
@@ -136,7 +140,7 @@ export const DEFAULT_CONFIG: Required<
 	},
 	eviction: {
 		enabled: true,
-		thresholdTokens: 200000,
+		thresholdTokens: DEFAULT_EVICTION_TOKENS,
 		levels: ["reasoning", "bulk_output", "intermediate", "episode"],
 		protectPrologue: true,
 	},
@@ -187,6 +191,21 @@ function nonNegative(value: unknown, fallback: number): number {
 /** A real boolean, else the default. Non-booleans are rejected. */
 function booleanOr(value: unknown, fallback: boolean): boolean {
 	return typeof value === "boolean" ? value : fallback;
+}
+
+/**
+ * A token budget or a share of the window, else the default. A share keeps its
+ * string form here: it only becomes a number once the model's window is known.
+ */
+function thresholdSetting(
+	value: unknown,
+	fallback: number | string,
+): number | string {
+	if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+		return value;
+	}
+	if (typeof value === "string" && parseShare(value) !== undefined) return value;
+	return fallback;
 }
 
 /**
@@ -259,7 +278,7 @@ function normalizeConfig(cfg: ResolvedConfig): ResolvedConfig {
 		cfg.eviction.levels = levels.length > 0 ? levels : [...EVICTION_LEVELS];
 	}
 
-	cfg.eviction.thresholdTokens = nonNegative(
+	cfg.eviction.thresholdTokens = thresholdSetting(
 		cfg.eviction.thresholdTokens,
 		DEFAULT_CONFIG.eviction.thresholdTokens,
 	);

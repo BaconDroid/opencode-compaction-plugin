@@ -180,6 +180,16 @@ export interface PluginContext {
 		set(key: string, value: unknown): Promise<void>;
 		remove(key: string): Promise<void>;
 	};
+	/** The host model catalog; absent on a host that does not publish it. */
+	readonly model?: {
+		list(): Promise<{
+			data: ReadonlyArray<{
+				providerID: string;
+				id: string;
+				limit?: { context?: number; input?: number };
+			}>;
+		}>;
+	};
 }
 
 export interface ToolEditor {

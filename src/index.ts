@@ -39,12 +39,14 @@ import type { CompactionConfig } from "./config/config.js";
 import { CompressionStore } from "./core/compress.js";
 import { resolveScorer } from "./opencode/adapters.js";
 import { createModelRunner } from "./opencode/model.js";
+import { createWindowResolver } from "./opencode/window.js";
 import { buildCompressToolDef } from "./opencode/tools.js";
 import {
 	extractPreviousSummary,
  type SlidingState,
 } from "./core/previous-summary.js";
 import { applyTransform } from "./core/transform.js";
+import { parseShare } from "./core/window.js";
 import { projectMessages, projectSessionMessages } from "./opencode/v2.js";
 import type { Logger, Plugin, PluginContext, PluginInput } from "./types.js";
 
@@ -187,6 +189,7 @@ export const CompactionPlugin: Plugin = {
 			modelRunner: createModelRunner(makeRuntimeClient(ctx), ctx.location.directory),
 		};
 		const scorer = resolveScorer(config.adapters?.scorer, adapterDeps);
+		const windowOf = createWindowResolver(ctx);
 
 		const getTracker = (sessionID: string): FilesTouchedTracker => {
 			let tracker = sessionTrackers.get(sessionID);
@@ -321,12 +324,19 @@ export const CompactionPlugin: Plugin = {
 			"context",
 			safe("experimental.chat.messages.transform", async (event) => {
 				const projection = projectMessages(event.messages);
+				// The catalog is only consulted when the threshold is a share of the
+				// window; a token count needs no lookup.
+				const windowTokens =
+					parseShare(config.eviction?.thresholdTokens) === undefined
+						? undefined
+						: await windowOf(event.model);
 				await applyTransform(projection.messages, {
 					config,
 					logger,
 					compressions,
 					scorer,
 					scorerMaxSamples: config.adapters?.scorer?.maxSamples,
+					windowTokens,
 				});
 				projection.commit();
 			}),

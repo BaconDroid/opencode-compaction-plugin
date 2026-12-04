@@ -11,6 +11,7 @@ import {
 	applyPurgeErrors,
 } from "./strategies.js";
 import { applyEviction, estimateTokens } from "./eviction.js";
+import { resolveThreshold } from "./window.js";
 import { applyPendingRequests, type RequestDeps } from "./requests.js";
 import {
 	buildScorerEstimator,
@@ -21,10 +22,15 @@ import type { Scorer } from "./adapters.js";
 import type { Message } from "../types.js";
 
 export interface TransformDeps extends RequestDeps {
-	/** Optional residual/perplexity scorer; absent → heuristic estimate. */
+	/** Optional residual/perplexity scorer; absent > heuristic estimate. */
 	scorer?: Scorer;
 	/** Max distinct texts scored per transform when `scorer` is set. */
 	scorerMaxSamples?: number;
+	/**
+	 * The request model's input window. Needed when the eviction threshold is a
+	 * share of it; absent leaves the configured share at its count fallback.
+	 */
+	windowTokens?: number;
 }
 
 /**
@@ -70,7 +76,10 @@ export async function applyTransform(
 
 	// Runs last: content-addressed, never evicts user turns or the prologue.
 	if (config.eviction?.enabled) {
-		const thresholdTokens = config.eviction.thresholdTokens ?? 200000;
+		const thresholdTokens = resolveThreshold(
+			config.eviction.thresholdTokens,
+			deps.windowTokens,
+		);
 		// Optional scorer adapter: calibrate the budget estimate. Only
 		// consult it near the budget — far below it eviction will not run, so a
 		// model-backed scorer would be a wasted round-trip. Any error falls back

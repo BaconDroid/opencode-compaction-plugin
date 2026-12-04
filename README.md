@@ -150,8 +150,8 @@ Each feature below lists **what** it does, its **config** keys and how it
 | Files-touched manifest | — | — |
 | Deduplication | `dedup.{enabled,protectedTools}` | `true`, `[]` |
 | Error purge | `purgeErrors.{enabled,turns,wholeAttempt,cascade}` | `true`, `4`, `true`, `true` |
-| Graduated eviction | `eviction.{enabled,thresholdTokens,levels,protectPrologue}` | `true`, `200000`, reasoning/bulk_output/intermediate/episode, `true` |
-| Auto-continue | — | — |
+| Graduated eviction | `eviction.{enabled,thresholdTokens,levels,protectPrologue}` | `true`, `200000` or `"20%"`, reasoning/bulk_output/intermediate/episode, `true` |
+| Auto-continue | - | - |
 | Compression tool | `compress.protectedTurns` | `3` |
 | Residual/perplexity scoring (optional) | `adapters.scorer.*` | disabled |
 
@@ -198,10 +198,16 @@ Each feature below lists **what** it does, its **config** keys and how it
   are never purged; `cascade` only fires for calls actually purged.
 
 ### Graduated eviction
-- **What** — LLM-free eviction (`reasoning → bulk output → intermediate → episode`)
+- **What** - LLM-free eviction (`reasoning > bulk output > intermediate > episode`)
   once the estimated budget is exceeded.
-- **Config** — `eviction.{enabled,thresholdTokens,levels,protectPrologue}`.
-- **Interactions** — runs last; never evicts user turns or the prologue.
+- **Config** - `eviction.{enabled,thresholdTokens,levels,protectPrologue}`.
+- **Budget** - `thresholdTokens` is a token count, or a share of the request
+  model's window written as `"20%"`: the share is resolved per request from
+  `limit.input` capped at `limit.context`, so one setting fits a 1M model and a
+  262k one alike (200k and 52k respectively). A host that publishes no model
+  catalog, or a model that publishes neither limit, keeps the count fallback
+  (`200000`). The catalog is read only when a share is configured.
+- **Interactions** - runs last; never evicts user turns or the prologue.
 
 ### Auto-continue
 - **What** — enables the synthetic continue turn after compaction, except for the
@@ -303,7 +309,7 @@ Precedence, low to high: **defaults → global file → plugin options → proje
     // Graduated, LLM-free eviction
     "eviction": {
         "enabled": true,
-        "thresholdTokens": 200000,  // Runs only above this estimated budget
+        "thresholdTokens": 200000,  // Runs only above this estimated budget; "20%" sizes it from the model window
         "levels": ["reasoning", "bulk_output", "intermediate", "episode"],
         "protectPrologue": true     // Never evict the first message
     },
