@@ -80,6 +80,14 @@ export async function applyTransform(
 			config.eviction.thresholdTokens,
 			deps.windowTokens,
 		);
+		// Clamped so a trim target above the trigger cannot turn one eviction into a no-op.
+		const trimToTokens =
+			config.eviction.trimToTokens === undefined
+				? undefined
+				: Math.min(
+						resolveThreshold(config.eviction.trimToTokens, deps.windowTokens),
+						thresholdTokens,
+					);
 		// Optional scorer adapter: calibrate the budget estimate. Only
 		// consult it near the budget — far below it eviction will not run, so a
 		// model-backed scorer would be a wasted round-trip. Any error falls back
@@ -104,6 +112,7 @@ export async function applyTransform(
 		const { removed, evictedIds } = applyEviction(messages, {
 			enabled: true,
 			thresholdTokens,
+			trimToTokens,
 			levels: config.eviction.levels,
 			protectPrologue: config.eviction.protectPrologue ?? true,
 			resolveText: scorerEstimator?.resolveText,

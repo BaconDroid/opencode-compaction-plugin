@@ -76,6 +76,67 @@ describe("applyEviction()", () => {
 		expect(result.removed).toBe(0);
 	});
 
+	it("trims down to trimToTokens, not just under thresholdTokens", () => {
+		const messages = [
+			assistantWithText("p".repeat(40)),
+			assistantWithReasoning("a".repeat(800)),
+			assistantWithReasoning("b".repeat(800)),
+			assistantWithReasoning("c".repeat(800)),
+			assistantWithReasoning("d".repeat(800)),
+			userMsg("current"),
+		] as any;
+		expect(estimateTokens(messages)).toBe(812);
+		applyEviction(
+			messages,
+			cfg({ thresholdTokens: 500, trimToTokens: 200, levels: ["reasoning"] }),
+		);
+		expect(estimateTokens(messages)).toBe(226);
+		expect(messages[2].parts[0].text).toBe("[evicted reasoning]");
+		expect(messages[3].parts[0].text).toBe("[evicted reasoning]");
+		expect(messages[4].parts[0].text).toBe("d".repeat(800));
+	});
+
+	it("stops at thresholdTokens when trimToTokens is omitted", () => {
+		const messages = [
+			assistantWithText("p".repeat(40)),
+			assistantWithReasoning("a".repeat(800)),
+			assistantWithReasoning("b".repeat(800)),
+			assistantWithReasoning("c".repeat(800)),
+			assistantWithReasoning("d".repeat(800)),
+			userMsg("current"),
+		] as any;
+		applyEviction(messages, cfg({ thresholdTokens: 500, levels: ["reasoning"] }));
+		expect(estimateTokens(messages)).toBe(422);
+		expect(messages[3].parts[0].text).toBe("c".repeat(800));
+		expect(messages[4].parts[0].text).toBe("d".repeat(800));
+	});
+
+	it("keeps the current turn's reasoning intact", () => {
+		const messages = [
+			userMsg("p"),
+			assistantWithReasoning("old".repeat(400)),
+			assistantWithReasoning("current".repeat(400)),
+		] as any;
+		applyEviction(messages, cfg({ thresholdTokens: 1, levels: ["reasoning"] }));
+		expect(messages[1].parts[0].text).toBe("[evicted reasoning]");
+		expect(messages[2].parts[0].text).toBe("current".repeat(400));
+	});
+
+	it("never trims above the trigger when trimToTokens exceeds it", () => {
+		const messages = [
+			assistantWithText("p".repeat(40)),
+			assistantWithReasoning("a".repeat(800)),
+			assistantWithReasoning("b".repeat(800)),
+			assistantWithReasoning("c".repeat(800)),
+			assistantWithReasoning("d".repeat(800)),
+		] as any;
+		applyEviction(
+			messages,
+			cfg({ thresholdTokens: 500, trimToTokens: 99999, levels: ["reasoning"] }),
+		);
+		expect(estimateTokens(messages)).toBeLessThanOrEqual(500);
+	});
+
 	it("never evicts user turns", () => {
 		const messages = [
 			userMsg("x".repeat(4000)),
@@ -91,20 +152,30 @@ describe("applyEviction()", () => {
 		const messages = [
 			assistantWithReasoning("x".repeat(4000)),
 			assistantWithReasoning("y".repeat(4000)),
+			assistantWithReasoning("z".repeat(4000)),
+			userMsg("current"),
 		] as any;
 		applyEviction(messages, cfg({ thresholdTokens: 1, levels: ["reasoning"] }));
-		// First message protected; second evicted.
+		// The prologue and the current turn survive; only the middle is history.
 		expect(messages[0].parts[0].text).toBe("x".repeat(4000));
 		expect(messages[1].parts[0].text).toBe("[evicted reasoning]");
+		expect(messages[2].parts[0].text).toBe("z".repeat(4000));
 	});
 
 	it("can evict the prologue when protection is disabled", () => {
-		const messages = [assistantWithReasoning("x".repeat(4000))] as any;
+		const messages = [
+			assistantWithReasoning("x".repeat(4000)),
+			assistantWithReasoning("y".repeat(4000)),
+			assistantWithReasoning("z".repeat(4000)),
+			userMsg("current"),
+		] as any;
 		applyEviction(
 			messages,
 			cfg({ thresholdTokens: 1, levels: ["reasoning"], protectPrologue: false }),
 		);
 		expect(messages[0].parts[0].text).toBe("[evicted reasoning]");
+		expect(messages[1].parts[0].text).toBe("[evicted reasoning]");
+		expect(messages[2].parts[0].text).toBe("z".repeat(4000));
 	});
 
 	it("applies levels in order and stops at the budget", () => {
@@ -164,6 +235,7 @@ describe("applyEviction()", () => {
 		const reasoning = [
 			userMsg("p"),
 			assistantWithReasoning("x".repeat(4000)),
+			assistantWithText("current"),
 		] as any;
 		const reasoningCfg = cfg({ thresholdTokens: 1, levels: ["reasoning"] });
 		expect(applyEviction(reasoning, reasoningCfg).removed).toBe(1);

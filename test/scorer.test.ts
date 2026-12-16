@@ -207,6 +207,7 @@ describe("applyEviction() with a text resolver", () => {
 	it("triggers on the resolver result instead of the heuristic", () => {
 		const messages = [
 			{ info: { role: "assistant" }, parts: [{ type: "reasoning", text: "x" }] },
+			{ info: { role: "assistant" }, parts: [{ type: "reasoning", text: "y" }] },
 		] as any;
 		// Heuristic is tiny (1 token) but the resolver says 999.
 		const result = applyEviction(messages, {
@@ -218,6 +219,7 @@ describe("applyEviction() with a text resolver", () => {
 		});
 		expect(result.removed).toBe(1);
 		expect(messages[0].parts[0].text).toBe("[evicted reasoning]");
+		expect(messages[1].parts[0].text).toBe("y");
 	});
 
 	it("skips eviction when the resolver is below budget", () => {
@@ -382,6 +384,7 @@ describe("scorer command provider & transform integration", () => {
 			});
 			const messages = [
 				{ info: { role: "assistant" }, parts: [{ type: "reasoning", text: "x".repeat(100) }] },
+				{ info: { role: "assistant" }, parts: [{ type: "text", text: "current turn" }] },
 			];
 			await callHook(harness, "context", contextEvent("sess", messages));
 			return { logs, messages };

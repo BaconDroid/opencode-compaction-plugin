@@ -150,7 +150,7 @@ Each feature below lists **what** it does, its **config** keys and how it
 | Files-touched manifest | — | — |
 | Deduplication | `dedup.{enabled,protectedTools}` | `true`, `[]` |
 | Error purge | `purgeErrors.{enabled,turns,wholeAttempt,cascade}` | `true`, `4`, `true`, `true` |
-| Graduated eviction | `eviction.{enabled,thresholdTokens,levels,protectPrologue}` | `true`, `200000` or `"20%"`, reasoning/bulk_output/intermediate/episode, `true` |
+| Graduated eviction | `eviction.{enabled,thresholdTokens,trimToTokens,levels,protectPrologue}` | `true`, `200000` or `"20%"`, unset (trims to `thresholdTokens`), reasoning/bulk_output/intermediate/episode, `true` |
 | Auto-continue | - | - |
 | Compression tool | `compress.protectedTurns` | `3` |
 | Residual/perplexity scoring (optional) | `adapters.scorer.*` | disabled |
@@ -200,13 +200,18 @@ Each feature below lists **what** it does, its **config** keys and how it
 ### Graduated eviction
 - **What** - LLM-free eviction (`reasoning > bulk output > intermediate > episode`)
   once the estimated budget is exceeded.
-- **Config** - `eviction.{enabled,thresholdTokens,levels,protectPrologue}`.
+- **Config** - `eviction.{enabled,thresholdTokens,trimToTokens,levels,protectPrologue}`.
 - **Budget** - `thresholdTokens` is a token count, or a share of the request
   model's window written as `"20%"`: the share is resolved per request from
   `limit.input` capped at `limit.context`, so one setting fits a 1M model and a
   262k one alike (200k and 52k respectively). A host that publishes no model
   catalog, or a model that publishes neither limit, keeps the count fallback
   (`200000`). The catalog is read only when a share is configured.
+- **Trim target** - `trimToTokens` takes the same forms and is where eviction stops
+  once it has started. Setting it below `thresholdTokens` leaves headroom, so the
+  next turns do not each trigger another eviction and rewrite the prompt prefix
+  again; it is clamped to `thresholdTokens`, and omitting it keeps the
+  single-threshold behaviour.
 - **Interactions** - runs last; never evicts user turns or the prologue.
 
 ### Auto-continue

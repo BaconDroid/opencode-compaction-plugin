@@ -89,6 +89,7 @@ describe("eviction sized by a share (transform)", () => {	// 4000 Latin chars ~ 
 	// its marker, so a part that keeps its text was not evicted.
 	const bigContext = () => [
 		{ info: { role: "assistant" }, parts: [{ type: "reasoning", text: "x".repeat(4000) }] },
+		{ info: { role: "assistant" }, parts: [{ type: "text", text: "current turn" }] },
 	];
 	const config = mergeConfig({
 		dedup: { enabled: false },
@@ -135,6 +136,7 @@ describe("the catalog lookup (plugin wiring)", () => {
 
 	const reasoning = () => [
 		{ info: { role: "assistant" }, parts: [{ type: "reasoning", text: "x".repeat(4000) }] },
+		{ info: { role: "assistant" }, parts: [{ type: "text", text: "current turn" }] },
 	];
 	const catalog = (context: number, calls: { count: number }) => ({
 		model: {

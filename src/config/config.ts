@@ -44,6 +44,13 @@ export interface EvictionSettings {
 	 * runs only above it (default: 200000, or the count fallback for a share)
 	 */
 	thresholdTokens?: number | string;
+	/**
+	 * Token budget, or a share of the window, that eviction trims down to once it
+	 * has started. Below `thresholdTokens` it leaves headroom, so the next turns do
+	 * not each trigger another eviction; omitting it keeps the single-threshold
+	 * behaviour
+	 */
+	trimToTokens?: number | string;
 	/** Levels to apply, in order (default: reasoning, bulk_output, intermediate, episode) */
 	levels?: EvictionLevel[];
 	/** Protect the prologue from eviction (default: true) */
@@ -118,7 +125,9 @@ export const DEFAULT_CONFIG: Required<
 	dedup: Required<DedupConfig>;
 	purgeErrors: Required<PurgeErrorsConfig>;
 	compress: Required<CompressConfig>;
-	eviction: Required<EvictionSettings>;
+	eviction: Required<Omit<EvictionSettings, "trimToTokens">> & {
+		trimToTokens?: number | string;
+	};
 	/** Optional; absent by default (adapters are opt-in). */
 	adapters?: AdaptersConfig;
 } = {
@@ -282,6 +291,12 @@ function normalizeConfig(cfg: ResolvedConfig): ResolvedConfig {
 		cfg.eviction.thresholdTokens,
 		DEFAULT_CONFIG.eviction.thresholdTokens,
 	);
+	if (cfg.eviction.trimToTokens !== undefined) {
+		cfg.eviction.trimToTokens = thresholdSetting(
+			cfg.eviction.trimToTokens,
+			cfg.eviction.thresholdTokens,
+		);
+	}
 	cfg.purgeErrors.turns = Math.floor(
 		nonNegative(cfg.purgeErrors.turns, DEFAULT_CONFIG.purgeErrors.turns),
 	);

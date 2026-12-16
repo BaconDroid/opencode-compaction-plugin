@@ -24,6 +24,13 @@ export interface EvictionConfig {
 	enabled: boolean;
 	/** Token budget; eviction runs only when the estimate exceeds it. */
 	thresholdTokens: number;
+	/**
+	 * Token budget to trim down to once eviction has started. Below
+	 * `thresholdTokens` this creates headroom, so the next turns do not each
+	 * trigger another eviction - and another prompt-prefix rewrite. Defaults to
+	 * `thresholdTokens`, which keeps the single-threshold behaviour.
+	 */
+	trimToTokens?: number;
 	/** Levels to apply, in order (defaults to all four). */
 	levels?: EvictionLevel[];
 	/** Protect the first message (prologue) from eviction (default: true). */
@@ -45,6 +52,9 @@ export interface EvictionResult {
 }
 
 const DEFAULT_LEVELS: EvictionLevel[] = [
+	// Reasoning first because it frees by far the most characters per rewritten
+	// part on this stack's history, so the budget is reached by rewriting the
+	// fewest parts, and superseded thinking is the least missed.
 	"reasoning",
 	"bulk_output",
 	"intermediate",
@@ -176,7 +186,15 @@ function evictTextParts(
 	return changed;
 }
 
-function evictReasoning(message: BlockMessage, result: EvictionResult): boolean {
+function evictReasoning(
+	message: BlockMessage,
+	result: EvictionResult,
+	lastAssistantIndex: number,
+	index: number,
+): boolean {
+	// Keep the most recent assistant message intact: its reasoning is the one the
+	// model is still using.
+	if (index >= lastAssistantIndex) return false;
 	return evictTextParts(message, ["reasoning", "thinking"], REASONING_MARKER, result);
 }
 
@@ -225,8 +243,9 @@ function evictEpisode(message: BlockMessage, result: EvictionResult): boolean {
 }
 
 /**
- * Apply graduated eviction in place. Returns what was evicted. Stops as soon as
- * the estimated token count falls to or below `thresholdTokens`.
+ * Apply graduated eviction in place. Returns what was evicted. Starts once the
+ * estimate exceeds `thresholdTokens` and stops as soon as it falls to or below
+ * `trimToTokens`, which defaults to `thresholdTokens`.
  */
 export function applyEviction(
 	messages: BlockMessage[],
@@ -239,9 +258,11 @@ export function applyEviction(
 	// as `estimateTokens`, so a scorer's per-text resolver is honoured without
 	// re-scanning the whole array after every change.
 	const totals = measureMessages(messages, cfg.resolveText);
-	const budgetReached = (): boolean =>
-		totalTokens(totals) <= cfg.thresholdTokens;
-	if (budgetReached()) return result;
+	// `thresholdTokens` starts eviction; `trimToTokens` is where it stops, so a
+	// configured gap leaves headroom instead of re-evicting on the next turn.
+	const trimToTokens = Math.min(cfg.trimToTokens ?? cfg.thresholdTokens, cfg.thresholdTokens);
+	const budgetReached = (): boolean => totalTokens(totals) <= trimToTokens;
+	if (totalTokens(totals) <= cfg.thresholdTokens) return result;
 
 	const levels = cfg.levels ?? DEFAULT_LEVELS;
 	const prologueEnd = cfg.protectPrologue === false ? 0 : 1;
@@ -266,7 +287,7 @@ export function applyEviction(
 			if (level === "episode") {
 				changed = evictEpisode(messages[i], result);
 			} else if (level === "reasoning") {
-				changed = evictReasoning(messages[i], result);
+				changed = evictReasoning(messages[i], result, lastAssistantIndex, i);
 			} else if (level === "bulk_output") {
 				changed = evictBulkOutput(messages[i], result);
 			} else if (level === "intermediate") {
